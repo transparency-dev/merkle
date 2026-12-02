@@ -40,6 +40,16 @@ func verifyMatch(calculated, expected []byte) error {
 	return nil
 }
 
+func checkProofSizes(hasher merkle.LogHasher, proof [][]byte) error {
+	want := hasher.Size()
+	for i, h := range proof {
+		if got := len(h); got != want {
+			return fmt.Errorf("proof[%d] has unexpected size %d, want %d", i, got, want)
+		}
+	}
+	return nil
+}
+
 // VerifyInclusion verifies the correctness of the inclusion proof for the leaf
 // with the specified hash and index, relatively to the tree of the given size
 // and root hash. Requires 0 <= index < size.
@@ -86,6 +96,9 @@ func RootFromInclusionProof(hasher merkle.LogHasher, index, size uint64, leafHas
 	inner, border := decompInclProof(index, size)
 	if got, want := len(proof), inner+border; got != want {
 		return nil, fmt.Errorf("wrong proof size %d, want %d", got, want)
+	}
+	if err := checkProofSizes(hasher, proof); err != nil {
+		return nil, err
 	}
 
 	res := chainInner(hasher, leafHash, proof[:inner], index)
@@ -190,6 +203,9 @@ func RootFromSubtreeConsistencyProof(hasher merkle.LogHasher, start, end, size u
 }
 
 func rootFromSubtreeConsistencyProof(hasher merkle.LogHasher, start, end, size uint64, proof [][]byte, subRoot []byte) ([]byte, error) {
+	if got, want := len(subRoot), hasher.Size(); got != want {
+		return nil, fmt.Errorf("subRoot has unexpected size %d, want %d", got, want)
+	}
 	// If the right end of the subtree is also the right end of the parent tree,
 	// the proof allows reconstructing the tree root directly from the argument
 	// subtree root |subRoot|.
@@ -204,6 +220,9 @@ func rootFromSubtreeConsistencyProof(hasher merkle.LogHasher, start, end, size u
 		want := bits.OnesCount64(index)
 		if got := len(proof); got != want {
 			return nil, fmt.Errorf("wrong proof size %d, want %d", got, want)
+		}
+		if err := checkProofSizes(hasher, proof); err != nil {
+			return nil, err
 		}
 		return chainBorderRight(hasher, subRoot, proof), nil
 	}
@@ -235,6 +254,9 @@ func rootFromSubtreeConsistencyProof(hasher merkle.LogHasher, start, end, size u
 	}
 	if got, want := len(proof), pStart+inner+border; got != want {
 		return nil, fmt.Errorf("wrong proof size %d, want %d", got, want)
+	}
+	if err := checkProofSizes(hasher, proof); err != nil {
+		return nil, err
 	}
 	proof = proof[pStart:]
 	// Now len(proof) == inner+border, and proof is effectively a suffix of
